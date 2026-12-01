@@ -30,40 +30,54 @@ fn preferences_file() -> Option<PathBuf> {
 }
 
 fn load_default_instance_id() -> Option<String> {
-    let path = preferences_file()?;
-    let text = std::fs::read_to_string(path).ok()?;
-    let json: serde_json::Value = serde_json::from_str(&text).ok()?;
-    json.get("default_instance_id")
+    read_preferences()
+        .get("default_instance_id")
         .and_then(|value| value.as_str())
         .map(String::from)
 }
 
-fn save_default_instance_id(id: &str) {
-    if let Some(path) = preferences_file() {
-        if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-        let json = serde_json::json!({ "default_instance_id": id });
-        let _ = std::fs::write(
-            path,
-            serde_json::to_string_pretty(&json).unwrap_or_default(),
-        );
+/// 读取 preferences.json 为对象，缺失或损坏时返回空对象。
+fn read_preferences() -> serde_json::Map<String, serde_json::Value> {
+    let Some(path) = preferences_file() else {
+        return Default::default();
+    };
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        .and_then(|value| match value {
+            serde_json::Value::Object(map) => Some(map),
+            _ => None,
+        })
+        .unwrap_or_default()
+}
+
+/// 合并写入 preferences.json：只更新指定键，保留其它已有配置。
+fn update_preferences(key: &str, value: serde_json::Value) {
+    let Some(path) = preferences_file() else {
+        return;
+    };
+    let mut obj = read_preferences();
+    obj.insert(key.to_string(), value);
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
     }
+    let _ = std::fs::write(
+        path,
+        serde_json::to_string_pretty(&serde_json::Value::Object(obj)).unwrap_or_default(),
+    );
+}
+
+fn save_default_instance_id(id: &str) {
+    update_preferences("default_instance_id", serde_json::Value::String(id.to_string()));
 }
 
 /// 从 preferences.json 读取已保存的激活环境映射（instance_id -> prefix）。
 pub fn load_active_prefixes() -> std::collections::HashMap<String, String> {
-    let Some(path) = preferences_file() else {
-        return std::collections::HashMap::new();
-    };
-    let Ok(text) = std::fs::read_to_string(path) else {
-        return std::collections::HashMap::new();
-    };
-    let Ok(json) = serde_json::from_str::<serde_json::Value>(&text) else {
-        return std::collections::HashMap::new();
-    };
     let mut map = std::collections::HashMap::new();
-    if let Some(entries) = json.get("active_prefixes").and_then(|value| value.as_object()) {
+    if let Some(entries) = read_preferences()
+        .get("active_prefixes")
+        .and_then(|value| value.as_object())
+    {
         for (instance_id, prefix) in entries {
             if let Some(prefix) = prefix.as_str() {
                 map.insert(instance_id.clone(), prefix.to_string());
@@ -75,28 +89,13 @@ pub fn load_active_prefixes() -> std::collections::HashMap<String, String> {
 
 /// 将激活环境映射持久化到 preferences.json（合并 default_instance_id）。
 fn save_active_prefixes(active: &std::collections::HashMap<String, String>) {
-    let Some(path) = preferences_file() else {
-        return;
-    };
-    let existing: serde_json::Value = std::fs::read_to_string(&path)
-        .ok()
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or(serde_json::Value::Object(Default::default()));
-    let mut obj = match existing {
-        serde_json::Value::Object(map) => map,
-        _ => Default::default(),
-    };
     let active_json: serde_json::Map<String, serde_json::Value> = active
         .iter()
         .map(|(k, v)| (k.clone(), serde_json::Value::String(v.clone())))
         .collect();
-    obj.insert("active_prefixes".to_string(), serde_json::Value::Object(active_json));
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
-    }
-    let _ = std::fs::write(
-        path,
-        serde_json::to_string_pretty(&serde_json::Value::Object(obj)).unwrap_or_default(),
+    update_preferences(
+        "active_prefixes",
+        serde_json::Value::Object(active_json),
     );
 }
 
@@ -1210,9 +1209,33 @@ pub async fn start_download_installer(
     if dest.extension().and_then(|value| value.to_str()) != Some("exe") {
         return Err("保存路径必须以 .exe 结尾".to_string());
     }
+    if let Some(parent) = dest.parent() {
+        if !parent.as_os_str().is_empty() && !parent.is_dir() {
+            return Err("保存目录不存在".to_string());
+        }
+    }
     let trimmed_url = url.trim();
     if trimmed_url.is_empty() || (!trimmed_url.starts_with("https://") && !trimmed_url.starts_with("http://")) {
         return Err("下载地址无效".to_string());
+    }
+    // 仅允许已知镜像与官方发布地址，避免被诱导下载任意可执行文件。
+    const ALLOWED_HOSTS: &[&str] = &[
+        "mirrors.tuna.tsinghua.edu.cn",
+        "mirrors.nju.edu.cn",
+        "mirrors.bfsu.edu.cn",
+        "github.com",
+        "objects.githubusercontent.com",
+    ];
+    let host = trimmed_url
+        .split("://")
+        .nth(1)
+        .and_then(|rest| rest.split('/').next())
+        .and_then(|authority| authority.split('@').next_back())
+        .map(|authority| authority.split(':').next().unwrap_or(authority))
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    if !ALLOWED_HOSTS.contains(&host.as_str()) {
+        return Err(format!("不允许的下载来源: {host}"));
     }
     let args = vec![
         "-L".to_string(),

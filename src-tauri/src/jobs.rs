@@ -310,7 +310,11 @@ impl JobManager {
             let _ = std::fs::create_dir_all(parent);
         }
         let json = serde_json::to_string_pretty(&records).unwrap_or_default();
-        let _ = std::fs::write(path, json);
+        // 先写临时文件再重命名，避免并发写入产生半截 JSON。
+        let tmp = path.with_extension("json.tmp");
+        if std::fs::write(&tmp, json).is_ok() {
+            let _ = std::fs::rename(&tmp, path);
+        }
     }
 }
 

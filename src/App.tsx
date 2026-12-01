@@ -42,7 +42,7 @@ const VIEW_META: Record<View, { label: string; icon: typeof Box }> = {
 const PRIMARY_NAV: View[] = ['environments', 'packages'];
 const SECONDARY_NAV: View[] = ['settings', 'install', 'help', 'tasks'];
 
-const APP_VERSION = '1.0.2';
+const APP_VERSION = '1.0.3';
 
 const OPERATION_LABEL: Record<string, string> = {
   create_environment: '创建环境',
@@ -356,7 +356,7 @@ function ImportDialog({ instanceId, onClose, onImported }: {
           {preview && preview.parsed && (
             <div className="plan-section">
               <div className="plan-section-title">解析预览</div>
-              <div className="dialog-note"><span>环境名：{preview.name ?? '（未指定）'}　渠道：{preview.channels.join(', ') || '（默认）'}　依赖 {preview.dependencies.length} 项</span></div>
+              <div className="dialog-note"><span>环境名：{preview.name ?? '（未指定）'} 渠道：{preview.channels.join(', ') || '（默认）'} 依赖 {preview.dependencies.length} 项</span></div>
               <ul className="plan-list compact">
                 {preview.dependencies.slice(0, 20).map((dependency, index) => <li key={index}><strong>{dependency}</strong></li>)}
                 {preview.dependencies.length > 20 && <li className="result-empty">…另有 {preview.dependencies.length - 20} 项</li>}
@@ -731,7 +731,7 @@ function SettingsView({ instance, onJobStarted, theme, onThemeChange }: {
     try { setChannels(await getChannels(instance.id)); }
     catch (cause) { setError(cause instanceof Error ? cause.message : '读取渠道失败'); }
   }
-  useEffect(() => { void load(); /* eslint-disable-line react-hooks/exhaustive-deps */ }, [instance]);
+  useEffect(() => { void load();  }, [instance]);
 
   async function add() {
     if (!instance || !newChannel.trim()) return;
@@ -961,7 +961,9 @@ function InstallView({ instances, jobs, onRefresh }: {
     void getInstallInfo().then((result) => {
       setInfo(result);
       setSourceId((result.sources.find((source) => source.recommended) ?? result.sources[0])?.id ?? '');
-    }).catch(() => {});
+    }).catch((cause: unknown) => {
+      setError(cause instanceof Error ? cause.message : '无法读取安装信息');
+    });
   }, []);
 
   const hasConda = instances.length > 0;
@@ -1149,7 +1151,7 @@ function HelpView() {
           <p>未检测到 Conda 时自动进入「安装 Conda」引导，可选择清华等国内镜像下载 Miniforge 安装器，下载完成后手动运行安装，再重新扫描。</p>
         </div>
       </div>
-      <footer className="app-footer"><span><span className="footer-dot" />Easy Conda 0.2.0</span></footer>
+      <footer className="app-footer"><span><span className="footer-dot" />Easy Conda {APP_VERSION}</span></footer>
     </div>
   );
 }
@@ -1246,7 +1248,11 @@ export default function App() {
 
   // 初始加载任务历史
   useEffect(() => {
-    void listJobs().then(setJobs).catch(() => {});
+    void listJobs()
+      .then(setJobs)
+      .catch((cause: unknown) => {
+        setError(cause instanceof Error ? cause.message : '无法读取任务历史');
+      });
   }, []);
 
   useEffect(() => {

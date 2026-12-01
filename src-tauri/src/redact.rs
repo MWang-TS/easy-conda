@@ -62,7 +62,9 @@ fn redact_url_credentials(input: &str) -> String {
                 out.push_str(authority);
             }
         } else {
-            let ch = input[i..].chars().next().unwrap();
+            let Some(ch) = input[i..].chars().next() else {
+                break;
+            };
             out.push(ch);
             i += ch.len_utf8();
         }

@@ -156,7 +156,7 @@ pub fn find_executable(name: &str) -> Option<PathBuf> {
 
 pub fn probe(path: &Path) -> Result<CondaInstance, AppError> {
     let json = run_json_from_path(path, &["info", "--json"])?;
-    Ok(instance_from_info(path, "windows", &json)?)
+    instance_from_info(path, "windows", &json)
 }
 
 /// 从 Windows 侧指定路径运行 `conda info --json`（仅用于发现阶段的裸路径探测）。
@@ -413,10 +413,7 @@ fn compute_sizes_parallel(
             scope.spawn(move || {
                 for (key, fs_prefix) in group {
                     if let Some(size) = dir_size(fs_prefix) {
-                        results
-                            .lock()
-                            .unwrap()
-                            .insert(key.clone(), size);
+                        crate::lock_poison(&results).insert(key.clone(), size);
                     }
                 }
             });
@@ -424,8 +421,7 @@ fn compute_sizes_parallel(
     });
     std::sync::Arc::try_unwrap(results)
         .map(|mutex| mutex.into_inner().unwrap_or_default())
-        .unwrap_or_default()
-}
+        .unwrap_or_default()}
 
 /// 通过直接读取环境的 `conda-meta` 目录来快速获取 Python 版本与包数量，
 /// 避免为每个环境启动一次 `conda list` 子进程（这是环境列表页变慢的主因）。

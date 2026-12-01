@@ -17,6 +17,16 @@ import type {
   YamlPreview,
 } from '../types';
 
+// 浏览器预览（非 Tauri）下的演示数据。默认关闭，需显式设置
+// VITE_ENABLE_DEMO=1 才会启用，避免开发/预览时误以为是真实数据。
+const DEMO_ENABLED = import.meta.env.VITE_ENABLE_DEMO === '1';
+
+function requireDemo(): void {
+  if (!DEMO_ENABLED) {
+    throw new Error('未在 Tauri 环境中运行，无法访问 Conda。');
+  }
+}
+
 const demoInstance: CondaInstance = {
   id: 'demo-conda',
   runtime: 'windows',
@@ -81,18 +91,21 @@ function demoPlan(packages: string[]): OperationPlan {
 
 export async function listInstances(): Promise<CondaInstance[]> {
   if (isTauri()) return invoke('list_conda_instances');
+  requireDemo();
   await delay(350);
   return [demoInstance];
 }
 
 export async function rediscover(): Promise<CondaInstance[]> {
   if (isTauri()) return invoke('discover_conda_instances');
+  requireDemo();
   await delay(650);
   return [demoInstance];
 }
 
 export async function setDefaultInstance(instanceId: string): Promise<CondaInstance> {
   if (isTauri()) return invoke('set_default_conda_instance', { instanceId });
+  requireDemo();
   await delay(100);
   return { ...demoInstance, id: instanceId };
 }
@@ -101,18 +114,21 @@ export async function setDefaultInstance(instanceId: string): Promise<CondaInsta
 
 export async function listEnvironments(instanceId: string, force = false): Promise<EnvironmentSummary[]> {
   if (isTauri()) return invoke('list_environments', { instanceId, force });
+  requireDemo();
   await delay(300);
   return demoEnvironments;
 }
 
 export async function activateEnvironment(instanceId: string, prefix: string): Promise<EnvironmentSummary[]> {
   if (isTauri()) return invoke('activate_environment', { instanceId, prefix });
+  requireDemo();
   await delay(200);
   return demoEnvironments.map((env) => ({ ...env, isActive: env.prefix === prefix && !env.isBase }));
 }
 
 export async function listPackages(instanceId: string, prefix: string): Promise<PackageRecord[]> {
   if (isTauri()) return invoke('list_packages', { instanceId, prefix });
+  requireDemo();
   await delay(220);
   if (prefix === demoInstance.rootPrefix) return demoPackages.slice(0, 5);
   return demoPackages;
@@ -120,12 +136,14 @@ export async function listPackages(instanceId: string, prefix: string): Promise<
 
 export async function listJobs(): Promise<JobSnapshot[]> {
   if (isTauri()) return invoke('list_jobs');
+  requireDemo();
   await delay(200);
   return [];
 }
 
 export async function cancelJob(jobId: number): Promise<void> {
   if (isTauri()) return invoke('cancel_job', { jobId });
+  requireDemo();
   await delay(100);
 }
 
@@ -138,30 +156,35 @@ export function onJobEvent(callback: (event: JobEvent) => void): Promise<Unliste
 
 export async function planCreateEnvironment(instanceId: string, request: CreateEnvironmentRequest): Promise<OperationPlan> {
   if (isTauri()) return invoke('plan_create_environment', { instanceId, request });
+  requireDemo();
   await delay(300);
   return demoPlan([`python=${request.pythonVersion ?? '3.12'}`, ...request.packages]);
 }
 
 export async function startCreateEnvironment(instanceId: string, request: CreateEnvironmentRequest): Promise<JobSnapshot> {
   if (isTauri()) return invoke('start_create_environment', { instanceId, request });
+  requireDemo();
   await delay(300);
   return demoJob('create_environment', request.name, 'succeeded', `环境 ${request.name} 已创建`);
 }
 
 export async function planInstallPackages(instanceId: string, prefix: string, packages: string[]): Promise<OperationPlan> {
   if (isTauri()) return invoke('plan_install_packages', { instanceId, prefix, packages });
+  requireDemo();
   await delay(300);
   return demoPlan(packages);
 }
 
 export async function startInstallPackages(instanceId: string, prefix: string, packages: string[]): Promise<JobSnapshot> {
   if (isTauri()) return invoke('start_install_packages', { instanceId, prefix, packages });
+  requireDemo();
   await delay(300);
   return demoJob('install_packages', packages.join(', '), 'succeeded', `已安装 ${packages.join(', ')}`);
 }
 
 export async function planRemovePackages(instanceId: string, prefix: string, packages: string[]): Promise<OperationPlan> {
   if (isTauri()) return invoke('plan_remove_packages', { instanceId, prefix, packages });
+  requireDemo();
   await delay(300);
   return {
     supported: true,
@@ -175,18 +198,21 @@ export async function planRemovePackages(instanceId: string, prefix: string, pac
 
 export async function startRemovePackages(instanceId: string, prefix: string, packages: string[]): Promise<JobSnapshot> {
   if (isTauri()) return invoke('start_remove_packages', { instanceId, prefix, packages });
+  requireDemo();
   await delay(300);
   return demoJob('remove_packages', packages.join(', '), 'succeeded', `已卸载 ${packages.join(', ')}`);
 }
 
 export async function startDeleteEnvironment(instanceId: string, prefix: string): Promise<JobSnapshot> {
   if (isTauri()) return invoke('start_delete_environment', { instanceId, prefix });
+  requireDemo();
   await delay(300);
   return demoJob('delete_environment', prefix, 'succeeded', '环境已删除');
 }
 
 export async function startCloneEnvironment(instanceId: string, sourcePrefix: string, targetName: string): Promise<JobSnapshot> {
   if (isTauri()) return invoke('start_clone_environment', { instanceId, sourcePrefix, targetName });
+  requireDemo();
   await delay(300);
   return demoJob('clone_environment', targetName, 'succeeded', `环境 ${targetName} 已克隆`);
 }
@@ -195,40 +221,47 @@ export async function startCloneEnvironment(instanceId: string, sourcePrefix: st
 
 export async function exportEnvironmentYaml(instanceId: string, prefix: string): Promise<string> {
   if (isTauri()) return invoke('export_environment_yaml', { instanceId, prefix });
+  requireDemo();
   await delay(400);
   return `name: demo\ndependencies:\n  - python=3.12.7\n  - numpy\n  - pandas\n`;
 }
 
 export async function exportEnvironmentYamlToFile(instanceId: string, prefix: string, destination: string): Promise<void> {
   if (isTauri()) return invoke('export_environment_yaml_to_file', { instanceId, prefix, destination });
+  requireDemo();
   await delay(200);
 }
 
 export async function exportExplicitSpec(instanceId: string, prefix: string): Promise<string> {
   if (isTauri()) return invoke('export_explicit_spec', { instanceId, prefix });
+  requireDemo();
   await delay(300);
   return '# explicit spec\nhttps://conda.anaconda.org/conda-forge/win-64/python-3.12.7-0.conda\n';
 }
 
 export async function exportExplicitSpecToFile(instanceId: string, prefix: string, destination: string): Promise<void> {
   if (isTauri()) return invoke('export_explicit_spec_to_file', { instanceId, prefix, destination });
+  requireDemo();
   await delay(200);
 }
 
 export async function parseYamlPreview(source: string): Promise<YamlPreview> {
   if (isTauri()) return invoke('parse_yaml_preview', { source });
+  requireDemo();
   await delay(200);
   return { parsed: true, name: 'demo-import', channels: ['conda-forge'], dependencies: ['python=3.11', 'numpy'], error: null };
 }
 
 export async function importEnvironmentYaml(instanceId: string, source: string, targetName?: string): Promise<JobSnapshot> {
   if (isTauri()) return invoke('import_environment_yaml', { instanceId, source, targetName: targetName ?? null });
+  requireDemo();
   await delay(300);
   return demoJob('import_environment', targetName ?? 'imported', 'succeeded', '环境导入完成');
 }
 
 export async function importExplicitSpec(instanceId: string, prefix: string, source: string): Promise<JobSnapshot> {
   if (isTauri()) return invoke('import_explicit_spec', { instanceId, prefix, source });
+  requireDemo();
   await delay(300);
   return demoJob('import_explicit', prefix, 'succeeded', '环境已从 explicit spec 创建');
 }
@@ -237,6 +270,7 @@ export async function importExplicitSpec(instanceId: string, prefix: string, sou
 
 export async function searchPackages(instanceId: string, query: string): Promise<SearchResult[]> {
   if (isTauri()) return invoke('search_packages', { instanceId, query });
+  requireDemo();
   await delay(300);
   return [
     { name: query, version: '1.0.0', channel: 'conda-forge' },
@@ -246,6 +280,7 @@ export async function searchPackages(instanceId: string, query: string): Promise
 
 export async function listPackageVersions(instanceId: string, packageName: string): Promise<SearchResult[]> {
   if (isTauri()) return invoke('list_package_versions', { instanceId, package: packageName });
+  requireDemo();
   await delay(300);
   return [
     { name: packageName, version: '2.5.0', channel: 'conda-forge' },
@@ -259,24 +294,28 @@ export async function listPackageVersions(instanceId: string, packageName: strin
 
 export async function getChannels(instanceId: string): Promise<ChannelInfo> {
   if (isTauri()) return invoke('get_channels', { instanceId });
+  requireDemo();
   await delay(250);
   return { channels: ['conda-forge', 'defaults'] };
 }
 
 export async function addChannel(instanceId: string, channel: string): Promise<ChannelInfo> {
   if (isTauri()) return invoke('add_channel', { instanceId, channel });
+  requireDemo();
   await delay(300);
   return { channels: ['conda-forge', 'defaults', channel] };
 }
 
 export async function removeChannel(instanceId: string, channel: string): Promise<ChannelInfo> {
   if (isTauri()) return invoke('remove_channel', { instanceId, channel });
+  requireDemo();
   await delay(300);
   return { channels: ['conda-forge', 'defaults'].filter((c) => c !== channel) };
 }
 
 export async function testChannelConnectivity(instanceId: string, channel?: string): Promise<ChannelTestResult[]> {
   if (isTauri()) return invoke('test_channel_connectivity', { instanceId, channel: channel ?? null });
+  requireDemo();
   await delay(600);
   const name = channel ?? 'conda-forge';
   return [
@@ -288,30 +327,35 @@ export async function testChannelConnectivity(instanceId: string, channel?: stri
 
 export async function getDiagnostics(instanceId: string): Promise<DiagnosticReport> {
   if (isTauri()) return invoke('get_diagnostics', { instanceId });
+  requireDemo();
   await delay(400);
   return { generatedAt: Date.now(), redacted: true, sections: [{ title: 'Conda 实例信息', content: '(演示数据)' }] };
 }
 
 export async function cleanCache(instanceId: string, kind: string): Promise<JobSnapshot> {
   if (isTauri()) return invoke('clean_cache', { instanceId, kind });
+  requireDemo();
   await delay(300);
   return demoJob('clean_cache', kind, 'succeeded', '缓存清理完成');
 }
 
 export async function buildOfflineChannel(instanceId: string, prefix: string, destination: string): Promise<JobSnapshot> {
   if (isTauri()) return invoke('build_offline_channel', { instanceId, prefix, destination });
+  requireDemo();
   await delay(300);
   return demoJob('build_offline_channel', prefix, 'succeeded', '离线包已下载');
 }
 
 export async function buildWheelhouse(instanceId: string, prefix: string, destination: string): Promise<JobSnapshot> {
   if (isTauri()) return invoke('build_wheelhouse', { instanceId, prefix, destination });
+  requireDemo();
   await delay(300);
   return demoJob('build_wheelhouse', prefix, 'succeeded', 'wheelhouse 已构建');
 }
 
 export async function condaPackEnvironment(instanceId: string, prefix: string, destination: string): Promise<JobSnapshot> {
   if (isTauri()) return invoke('conda_pack_environment', { instanceId, prefix, destination });
+  requireDemo();
   await delay(300);
   return demoJob('conda_pack', prefix, 'succeeded', '环境已打包');
 }
@@ -320,11 +364,13 @@ export async function condaPackEnvironment(instanceId: string, prefix: string, d
 
 export async function openEnvironmentTerminal(instanceId: string, prefix: string): Promise<void> {
   if (isTauri()) return invoke('open_environment_terminal', { instanceId, prefix });
+  requireDemo();
   await delay(150);
 }
 
 export async function openEnvironmentDirectory(instanceId: string, prefix: string): Promise<void> {
   if (isTauri()) return invoke('open_environment_directory', { instanceId, prefix });
+  requireDemo();
   await delay(100);
 }
 
@@ -332,6 +378,7 @@ export async function openEnvironmentDirectory(instanceId: string, prefix: strin
 
 export async function getInstallInfo(): Promise<InstallInfo> {
   if (isTauri()) return invoke('get_install_info');
+  requireDemo();
   await delay(150);
   return {
     name: 'Miniforge3',
@@ -349,12 +396,14 @@ export async function getInstallInfo(): Promise<InstallInfo> {
 
 export async function startDownloadInstaller(destination: string, url: string): Promise<JobSnapshot> {
   if (isTauri()) return invoke('start_download_installer', { destination, url });
+  requireDemo();
   await delay(300);
   return demoJob('download_installer', destination, 'succeeded', '安装器已下载完成');
 }
 
 export async function launchInstaller(path: string): Promise<void> {
   if (isTauri()) return invoke('launch_installer', { path });
+  requireDemo();
   await delay(100);
 }
 
